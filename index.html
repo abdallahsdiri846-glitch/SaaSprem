@@ -1,0 +1,1455 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NovaCore AI — Next-Gen GPU Infrastructure</title>
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,300&display=swap" rel="stylesheet" />
+
+  <!-- GSAP -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+
+  <!-- Spline -->
+  <script type="module" src="https://unpkg.com/@splinetool/viewer@1.12.90/build/spline-viewer.js"></script>
+
+  <style>
+    /* ─── TOKENS ──────────────────────────────────────────────── */
+    :root {
+      --black:       #050505;
+      --surface:     #0a0a0a;
+      --white:       #f2f2f2;
+      --dim:         rgba(242,242,242,0.48);
+      --muted:       rgba(242,242,242,0.22);
+      --accent:      #00e5ff;
+      --accent2:     #7b5cff;
+      --accent-glow: rgba(0,229,255,0.28);
+      --glass-bg:    rgba(255,255,255,0.032);
+      --glass-b:     rgba(255,255,255,0.075);
+      --radius:      22px;
+      --section-gap: 180px;
+    }
+
+    /* ─── RESET ──────────────────────────────────────────────── */
+    *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      background: var(--black);
+      color: var(--white);
+      font-family: 'DM Sans', sans-serif;
+      overflow-x: hidden;
+      cursor: none;
+    }
+    a { color: inherit; text-decoration: none; }
+    button { cursor: none; }
+
+    /* ─── LOADING SCREEN ────────────────────────────────────── */
+    #loader {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: var(--black);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 36px;
+      transition: opacity .7s ease, visibility .7s ease;
+    }
+    #loader.hidden { opacity: 0; visibility: hidden; }
+
+    .loader-logo {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 1.3rem;
+      letter-spacing: 0.12em;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .loader-ring {
+      width: 56px; height: 56px;
+      border: 1.5px solid rgba(255,255,255,0.08);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.9s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .loader-pct {
+      font-family: 'Syne', sans-serif;
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.3em;
+      color: var(--muted);
+    }
+
+    .loader-bar-wrap {
+      width: 200px; height: 1px;
+      background: rgba(255,255,255,0.07);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+    .loader-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent2), var(--accent));
+      transition: width .3s ease;
+      border-radius: 2px;
+    }
+
+    /* ─── CURSOR ─────────────────────────────────────────────── */
+    #cur { position:fixed; width:10px; height:10px; background:var(--accent); border-radius:50%; pointer-events:none; z-index:9998; transform:translate(-50%,-50%); mix-blend-mode:screen; will-change:transform; }
+    #cur-ring { position:fixed; width:34px; height:34px; border:1px solid rgba(0,229,255,0.3); border-radius:50%; pointer-events:none; z-index:9997; transform:translate(-50%,-50%); will-change:transform; transition:width .2s,height .2s,border-color .2s; }
+    body:has(.cta-btn:hover) #cur-ring { width:56px; height:56px; border-color:rgba(0,229,255,0.6); }
+
+    /* ─── GRAIN ──────────────────────────────────────────────── */
+    #grain {
+      position:fixed; inset:0; z-index:6; pointer-events:none; opacity:0.022;
+      background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+      background-size:200px;
+    }
+
+    /* ─── SPLINE BACKGROUND ──────────────────────────────────── */
+    #spline-bg {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      width: 100%; height: 100%;
+    }
+    spline-viewer { width:100%; height:100%; display:block; }
+    #spline-bg::after {
+      content:'';
+      position:absolute; inset:0; pointer-events:none;
+      background:
+        radial-gradient(ellipse 80% 60% at 50% 40%, transparent 20%, rgba(5,5,5,0.5) 100%),
+        linear-gradient(to bottom, rgba(5,5,5,0.25) 0%, transparent 18%, transparent 75%, rgba(5,5,5,0.95) 100%);
+    }
+
+    /* ─── PAGE SHELL ─────────────────────────────────────────── */
+    #page { position:relative; z-index:10; pointer-events:none; }
+    #page a,
+    #page button,
+    #page .card,
+    #page .faq-item,
+    #page nav,
+    #page footer { pointer-events:auto; }
+
+    /* ─── NAV ────────────────────────────────────────────────── */
+    nav {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      z-index: 500;
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 22px 64px;
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      background: rgba(5,5,5,0.55);
+      border-bottom: 1px solid rgba(255,255,255,0.045);
+      will-change: transform;
+    }
+
+    .nav-logo {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 1.1rem;
+      letter-spacing: 0.09em;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      flex-shrink: 0;
+    }
+
+    .nav-links {
+      display: flex;
+      gap: 36px;
+      list-style: none;
+      pointer-events: auto;
+    }
+    .nav-links a {
+      font-size: 0.78rem;
+      font-weight: 500;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--dim);
+      transition: color .25s;
+      pointer-events: auto;
+      cursor: none;
+    }
+    .nav-links a:hover { color: var(--white); }
+
+    .nav-cta {
+      font-family: 'Syne', sans-serif;
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      padding: 11px 26px;
+      border-radius: 100px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #050505;
+      border: none;
+      cursor: none;
+      pointer-events: auto;
+      position: relative;
+      transition: transform .25s, box-shadow .25s;
+    }
+    .nav-cta::before {
+      content:'';
+      position:absolute; inset:-3px;
+      border-radius:100px;
+      background:linear-gradient(135deg,var(--accent),var(--accent2));
+      filter:blur(14px);
+      opacity:0;
+      z-index:-1;
+      transition:opacity .3s;
+    }
+    .nav-cta:hover { transform:translateY(-2px); box-shadow:0 8px 30px rgba(0,229,255,0.3); }
+    .nav-cta:hover::before { opacity:0.7; }
+
+    /* ─── SECTION UTILITIES ──────────────────────────────────── */
+    .section-wrap {
+      max-width: 1140px;
+      margin: 0 auto;
+      padding: 0 60px;
+    }
+
+    .section-tag {
+      display: inline-block;
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.32em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 22px;
+    }
+
+    .section-heading {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: -0.02em;
+      line-height: 1.04;
+      font-size: clamp(2.4rem, 5vw, 4.8rem);
+    }
+
+    .section-sub {
+      font-size: clamp(0.9rem, 1.5vw, 1.05rem);
+      font-weight: 300;
+      color: var(--dim);
+      line-height: 1.8;
+      max-width: 520px;
+    }
+
+    /* Blur-in initial state for scroll-triggered elements */
+    .reveal {
+      opacity: 0;
+      filter: blur(12px);
+      transform: translateY(22px);
+      will-change: transform, opacity, filter;
+    }
+
+    /* ─── HERO ───────────────────────────────────────────────── */
+    #hero {
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 0 40px;
+      gap: 28px;
+    }
+
+    .hero-eyebrow {
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.32em;
+      text-transform: uppercase;
+      color: var(--accent);
+      opacity: 0;
+      filter: blur(10px);
+      will-change: opacity, filter;
+    }
+
+    .hero-title {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: clamp(3.2rem, 9.5vw, 9.5rem);
+      line-height: 0.93;
+      letter-spacing: -0.025em;
+      text-transform: uppercase;
+      opacity: 0;
+      filter: blur(22px);
+      will-change: opacity, filter;
+    }
+
+    .hero-title em {
+      font-style: normal;
+      background: linear-gradient(90deg, var(--accent) 0%, var(--accent2) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .hero-sub {
+      font-size: clamp(0.95rem, 1.8vw, 1.2rem);
+      font-weight: 300;
+      color: var(--dim);
+      letter-spacing: 0.02em;
+      max-width: 500px;
+      line-height: 1.75;
+      opacity: 0;
+      filter: blur(10px);
+      will-change: opacity, filter;
+    }
+
+    .hero-actions {
+      display: flex;
+      gap: 16px;
+      align-items: center;
+      flex-wrap: wrap;
+      justify-content: center;
+      opacity: 0;
+      filter: blur(10px);
+      will-change: opacity, filter;
+    }
+
+    .hero-badges {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      justify-content: center;
+      opacity: 0;
+      filter: blur(10px);
+      will-change: opacity, filter;
+    }
+    .badge {
+      font-size: 0.68rem;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      padding: 7px 16px;
+      border: 1px solid rgba(255,255,255,0.09);
+      border-radius: 100px;
+      color: var(--muted);
+      background: rgba(255,255,255,0.025);
+    }
+
+    .scroll-cue {
+      position: absolute;
+      bottom: 44px; left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      color: var(--muted);
+      font-size: 0.6rem;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      opacity: 0;
+      will-change: opacity;
+    }
+    .scroll-cue-line {
+      width: 1px; height: 48px;
+      background: linear-gradient(to bottom, var(--accent), transparent);
+      animation: pulseLine 2s ease-in-out infinite;
+    }
+    @keyframes pulseLine {
+      0%,100% { opacity:.5; transform:scaleY(1); }
+      50% { opacity:1; transform:scaleY(.6); }
+    }
+
+    /* ─── BUTTONS ────────────────────────────────────────────── */
+    .btn-primary {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 11px;
+      padding: 18px 44px;
+      border-radius: 100px;
+      background: linear-gradient(135deg, var(--accent) 0%, var(--accent2) 100%);
+      color: #050505;
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 0.85rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      border: none;
+      cursor: none;
+      pointer-events: auto;
+      overflow: visible;
+      transition: transform .3s cubic-bezier(.16,1,.3,1), box-shadow .3s;
+      will-change: transform;
+    }
+    .btn-primary::before {
+      content:'';
+      position:absolute; inset:-4px;
+      border-radius:100px;
+      background:linear-gradient(135deg,var(--accent),var(--accent2));
+      filter:blur(22px);
+      opacity:.45;
+      z-index:-1;
+      transition:opacity .3s, filter .3s;
+    }
+    .btn-primary:hover { transform:translateY(-3px) scale(1.02); box-shadow:0 18px 54px rgba(0,229,255,0.28), 0 0 80px rgba(123,92,255,0.15); }
+    .btn-primary:hover::before { opacity:.85; filter:blur(32px); }
+    .btn-primary:active { transform:translateY(0) scale(.98); }
+    .btn-primary .arrow { display:inline-block; transition:transform .3s; }
+    .btn-primary:hover .arrow { transform:translateX(5px); }
+
+    .btn-ghost {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 17px 36px;
+      border-radius: 100px;
+      border: 1px solid rgba(255,255,255,0.12);
+      color: var(--dim);
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      font-size: 0.82rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      cursor: none;
+      pointer-events: auto;
+      background: transparent;
+      transition: border-color .3s, color .3s;
+    }
+    .btn-ghost:hover { border-color:rgba(0,229,255,0.4); color:var(--white); }
+
+    /* ─── MARQUEE ────────────────────────────────────────────── */
+    .marquee-wrap {
+      width:100%;
+      overflow:hidden;
+      padding:28px 0;
+      border-top:1px solid rgba(255,255,255,0.05);
+      border-bottom:1px solid rgba(255,255,255,0.05);
+      mask-image:linear-gradient(to right,transparent,black 8%,black 92%,transparent);
+    }
+    .marquee-track {
+      display:flex; gap:56px;
+      width:max-content;
+      animation:marquee 25s linear infinite;
+    }
+    @keyframes marquee { to { transform:translateX(-50%); } }
+    .marquee-item {
+      font-size:0.67rem; font-weight:700;
+      letter-spacing:0.25em; text-transform:uppercase;
+      color:rgba(255,255,255,0.17); white-space:nowrap;
+      display:flex; align-items:center; gap:56px;
+    }
+    .m-dot { width:3px;height:3px;border-radius:50%;background:var(--accent);opacity:.5;flex-shrink:0; }
+
+    /* ─── GLASS CARD BASE ────────────────────────────────────── */
+    .glass-card {
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-b);
+      border-radius: var(--radius);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      overflow: hidden;
+      position: relative;
+      transition: border-color .4s, box-shadow .4s;
+    }
+    .glass-card::before {
+      content:'';
+      position:absolute; inset:0;
+      background:radial-gradient(circle at var(--mx,50%) var(--my,50%),rgba(0,229,255,0.06) 0%,transparent 60%);
+      opacity:0; transition:opacity .4s; border-radius:inherit;
+    }
+    .glass-card:hover::before { opacity:1; }
+    .glass-card:hover { border-color:rgba(0,229,255,0.2); box-shadow:0 0 60px rgba(0,229,255,0.07),inset 0 1px 0 rgba(255,255,255,0.06); }
+    .glass-card::after {
+      content:''; position:absolute; top:0;left:0;right:0;height:1px;
+      background:linear-gradient(90deg,transparent,var(--accent),transparent);
+      transform:scaleX(0); transition:transform .5s cubic-bezier(.16,1,.3,1);
+    }
+    .glass-card:hover::after { transform:scaleX(1); }
+
+    /* ─── SECTION DIVIDER ────────────────────────────────────── */
+    .divider {
+      width:100%; height:1px;
+      background:linear-gradient(to right,transparent,rgba(0,229,255,0.15),transparent);
+    }
+
+    /* ─── FEATURES CORE ──────────────────────────────────────── */
+    #features {
+      padding: var(--section-gap) 0;
+    }
+    #features .section-wrap { display:flex; flex-direction:column; gap:80px; }
+
+    .feat-header { display:flex; flex-direction:column; gap:20px; }
+
+    .feat-3-grid {
+      display:grid;
+      grid-template-columns:repeat(3,1fr);
+      gap:22px;
+    }
+
+    .feat-card { padding:44px 34px; cursor:none; }
+    .feat-icon {
+      width:50px; height:50px;
+      border-radius:14px;
+      display:flex; align-items:center; justify-content:center;
+      font-size:1.3rem;
+      background:rgba(0,229,255,0.07);
+      border:1px solid rgba(0,229,255,0.13);
+      margin-bottom:28px;
+    }
+    .feat-card:nth-child(2) .feat-icon { background:rgba(123,92,255,0.07); border-color:rgba(123,92,255,0.18); }
+    .feat-card:nth-child(3) .feat-icon { background:rgba(0,229,255,0.04); border-color:rgba(255,255,255,0.08); }
+
+    .card-num {
+      position:absolute; top:34px;right:32px;
+      font-size:0.62rem;font-weight:700;
+      letter-spacing:0.2em;color:rgba(255,255,255,0.1);
+    }
+    .feat-title { font-family:'Syne',sans-serif; font-weight:800; font-size:1.25rem; letter-spacing:-.01em; text-transform:uppercase; margin-bottom:14px; }
+    .feat-body { font-size:0.87rem; color:var(--dim); line-height:1.78; font-weight:300; }
+    .feat-stat { margin-top:32px; padding-top:22px; border-top:1px solid rgba(255,255,255,0.06); display:flex; align-items:baseline; gap:8px; }
+    .feat-stat-val { font-family:'Syne',sans-serif; font-weight:800; font-size:1.9rem; background:linear-gradient(135deg,var(--accent),var(--accent2)); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
+    .feat-stat-lbl { font-size:0.72rem; color:rgba(255,255,255,0.28); font-weight:600; letter-spacing:0.1em; text-transform:uppercase; }
+
+    /* ─── DETAILED FEATURES (2×2) ────────────────────────────── */
+    #detailed-features {
+      padding: var(--section-gap) 0;
+      background: linear-gradient(to bottom, transparent, rgba(123,92,255,0.025) 50%, transparent);
+    }
+    #detailed-features .section-wrap { display:flex; flex-direction:column; gap:80px; }
+
+    .df-header { display:flex; justify-content:space-between; align-items:flex-end; gap:40px; }
+    .df-header-text { display:flex; flex-direction:column; gap:18px; }
+
+    .df-grid {
+      display:grid;
+      grid-template-columns:repeat(2,1fr);
+      gap:22px;
+    }
+
+    .df-card { padding:52px 44px; cursor:none; }
+    .df-card-top { display:flex; align-items:center; gap:18px; margin-bottom:26px; }
+    .df-badge-icon {
+      width:46px;height:46px;border-radius:12px;
+      display:flex;align-items:center;justify-content:center;
+      font-size:1.2rem;flex-shrink:0;
+    }
+    .df-badge-icon.cyan { background:rgba(0,229,255,0.08);border:1px solid rgba(0,229,255,0.15); }
+    .df-badge-icon.purple { background:rgba(123,92,255,0.08);border:1px solid rgba(123,92,255,0.18); }
+    .df-badge-icon.white { background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.09); }
+
+    .df-card-label { font-size:0.68rem;font-weight:700;letter-spacing:0.2em;text-transform:uppercase;color:var(--muted); }
+    .df-card-title { font-family:'Syne',sans-serif;font-weight:800;font-size:1.55rem;letter-spacing:-.015em;text-transform:uppercase; }
+    .df-card-body { font-size:0.88rem;color:var(--dim);line-height:1.8;font-weight:300; }
+
+    .df-features-list {
+      display:flex;flex-direction:column;gap:11px;
+      margin-top:28px;
+    }
+    .df-feat-item {
+      display:flex;align-items:center;gap:12px;
+      font-size:0.82rem;color:rgba(255,255,255,0.45);font-weight:400;
+    }
+    .df-feat-item::before {
+      content:'';width:5px;height:5px;border-radius:50%;
+      background:linear-gradient(135deg,var(--accent),var(--accent2));
+      flex-shrink:0;
+    }
+
+    /* ─── HOW IT WORKS ───────────────────────────────────────── */
+    #how-it-works {
+      padding: var(--section-gap) 0;
+    }
+    #how-it-works .section-wrap { display:flex;flex-direction:column;gap:90px; }
+
+    .hiw-header { display:flex;flex-direction:column;gap:20px;align-items:center;text-align:center; }
+    .hiw-header .section-sub { max-width:480px;text-align:center; }
+
+    .hiw-grid {
+      display:grid;
+      grid-template-columns:repeat(3,1fr);
+      gap:0;
+      position:relative;
+    }
+
+    /* Connector lines between steps */
+    .hiw-grid::before {
+      content:'';
+      position:absolute;
+      top:36px; left:calc(33.33% - 0px); right:calc(33.33% - 0px);
+      height:1px;
+      background:linear-gradient(to right,rgba(0,229,255,0.3),rgba(123,92,255,0.3));
+      pointer-events:none;
+    }
+
+    .hiw-step {
+      display:flex;flex-direction:column;
+      align-items:center;text-align:center;
+      padding:0 40px;
+      gap:24px;
+      cursor:none;
+    }
+    .hiw-step:not(:last-child) { border-right:1px solid rgba(255,255,255,0.05); }
+
+    .hiw-num-wrap {
+      width:72px;height:72px;
+      border-radius:50%;
+      background:rgba(255,255,255,0.03);
+      border:1px solid rgba(255,255,255,0.08);
+      display:flex;align-items:center;justify-content:center;
+      position:relative;
+      flex-shrink:0;
+    }
+    .hiw-num-wrap::before {
+      content:'';
+      position:absolute;inset:-6px;
+      border-radius:50%;
+      border:1px solid rgba(0,229,255,0.15);
+    }
+    .hiw-num {
+      font-family:'Syne',sans-serif;
+      font-weight:800;font-size:1.5rem;
+      background:linear-gradient(135deg,var(--accent),var(--accent2));
+      -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
+    }
+    .hiw-icon { font-size:1.6rem; margin-bottom:-4px; }
+    .hiw-step-title { font-family:'Syne',sans-serif;font-weight:800;font-size:1.15rem;text-transform:uppercase;letter-spacing:-.01em; }
+    .hiw-step-body { font-size:0.86rem;color:var(--dim);line-height:1.78;font-weight:300; }
+
+    /* ─── STATS ──────────────────────────────────────────────── */
+    #stats {
+      padding: 100px 0;
+    }
+    #stats .section-wrap {}
+    .stats-grid {
+      display:grid;
+      grid-template-columns:repeat(4,1fr);
+      background:rgba(255,255,255,0.04);
+      border:1px solid rgba(255,255,255,0.06);
+      border-radius:var(--radius);
+      overflow:hidden;
+      backdrop-filter:blur(12px);
+    }
+    .stat-item {
+      padding:52px 38px;
+      background:rgba(5,5,5,0.55);
+      display:flex;flex-direction:column;gap:9px;
+      border-right:1px solid rgba(255,255,255,0.04);
+    }
+    .stat-item:last-child { border-right:none; }
+    .stat-num {
+      font-family:'Syne',sans-serif;font-weight:800;
+      font-size:clamp(2.2rem,3.5vw,3.2rem);
+      letter-spacing:-0.03em;
+      background:linear-gradient(135deg,#fff 0%,rgba(255,255,255,0.38) 100%);
+      -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
+    }
+    .stat-label { font-size:0.75rem;color:rgba(255,255,255,0.28);font-weight:600;letter-spacing:0.1em;text-transform:uppercase; }
+
+    /* ─── TESTIMONIALS ───────────────────────────────────────── */
+    #testimonials {
+      padding: var(--section-gap) 0;
+    }
+    #testimonials .section-wrap { display:flex;flex-direction:column;gap:80px; }
+    .test-header { display:flex;flex-direction:column;gap:20px;align-items:center;text-align:center; }
+
+    .test-grid {
+      display:grid;
+      grid-template-columns:repeat(3,1fr);
+      gap:22px;
+    }
+    .test-card {
+      padding:44px 36px;
+      display:flex;flex-direction:column;gap:28px;
+      cursor:none;
+    }
+    .test-stars {
+      display:flex;gap:5px;
+    }
+    .star { width:14px;height:14px;opacity:.8; }
+    .test-quote {
+      font-size:0.95rem;
+      font-weight:300;
+      font-style:italic;
+      color:rgba(255,255,255,0.72);
+      line-height:1.8;
+      flex:1;
+    }
+    .test-quote strong { font-style:normal;font-weight:500;color:var(--white); }
+    .test-author {
+      display:flex;align-items:center;gap:14px;
+      padding-top:22px;
+      border-top:1px solid rgba(255,255,255,0.06);
+    }
+    .test-avatar {
+      width:42px;height:42px;border-radius:50%;
+      background:linear-gradient(135deg,var(--accent2),var(--accent));
+      display:flex;align-items:center;justify-content:center;
+      font-family:'Syne',sans-serif;font-weight:800;font-size:0.85rem;color:#050505;
+      flex-shrink:0;
+    }
+    .test-name { font-weight:600;font-size:0.9rem;letter-spacing:0.02em; }
+    .test-role { font-size:0.75rem;color:var(--muted);font-weight:300;margin-top:2px; }
+
+    /* ─── FAQ ────────────────────────────────────────────────── */
+    #faq {
+      padding: var(--section-gap) 0;
+      background: linear-gradient(to bottom, transparent, rgba(0,229,255,0.018) 50%, transparent);
+    }
+    #faq .section-wrap { display:flex;flex-direction:column;gap:80px; }
+    #faq .faq-header { display:flex;flex-direction:column;gap:20px;align-items:center;text-align:center; }
+
+    .faq-list { display:flex;flex-direction:column;gap:0;max-width:780px;margin:0 auto;width:100%; }
+
+    .faq-item {
+      border-bottom:1px solid rgba(255,255,255,0.06);
+      overflow:hidden;
+      cursor:none;
+      pointer-events:auto;
+    }
+    .faq-item:first-child { border-top:1px solid rgba(255,255,255,0.06); }
+
+    .faq-q {
+      display:flex;align-items:center;justify-content:space-between;
+      padding:28px 0;
+      gap:24px;
+      cursor:none;
+    }
+    .faq-q-text {
+      font-family:'Syne',sans-serif;
+      font-weight:700;font-size:1.05rem;
+      letter-spacing:-.01em;
+    }
+    .faq-icon {
+      width:32px;height:32px;flex-shrink:0;
+      border-radius:50%;
+      border:1px solid rgba(255,255,255,0.1);
+      background:rgba(255,255,255,0.03);
+      display:flex;align-items:center;justify-content:center;
+      font-size:1rem;color:var(--accent);
+      transition:transform .35s cubic-bezier(.16,1,.3,1),background .3s;
+      will-change:transform;
+    }
+    .faq-item.open .faq-icon { transform:rotate(45deg);background:rgba(0,229,255,0.1); }
+
+    .faq-body {
+      max-height:0;
+      overflow:hidden;
+      transition:max-height .5s cubic-bezier(.16,1,.3,1);
+    }
+    .faq-body-inner {
+      padding:0 0 28px;
+      font-size:0.9rem;color:var(--dim);line-height:1.82;font-weight:300;
+      max-width:680px;
+    }
+
+    /* ─── CTA SECTION ────────────────────────────────────────── */
+    #cta {
+      padding: var(--section-gap) 0;
+    }
+    #cta .section-wrap {
+      display:flex;flex-direction:column;
+      align-items:center;text-align:center;gap:44px;
+      position:relative;
+    }
+    #cta .section-wrap::before {
+      content:'';
+      position:absolute;
+      width:700px;height:700px;
+      border-radius:50%;
+      background:radial-gradient(circle,rgba(0,229,255,0.06) 0%,rgba(123,92,255,0.03) 45%,transparent 70%);
+      filter:blur(50px);
+      pointer-events:none;
+      animation:ctaOrb 7s ease-in-out infinite;
+    }
+    @keyframes ctaOrb { 0%,100%{transform:translateY(0) scale(1);}50%{transform:translateY(-24px) scale(1.05);} }
+
+    .cta-title { font-family:'Syne',sans-serif;font-weight:800;font-size:clamp(2.6rem,6.5vw,7rem);text-transform:uppercase;letter-spacing:-0.025em;line-height:1;max-width:860px; }
+    .cta-sub { font-size:1rem;font-weight:300;color:var(--dim);max-width:440px;line-height:1.75; }
+    .cta-actions { display:flex;gap:16px;align-items:center;flex-wrap:wrap;justify-content:center; }
+    .cta-note { font-size:0.75rem;color:rgba(255,255,255,0.22);letter-spacing:.05em; }
+    .cta-note a { color:var(--accent);opacity:.7;pointer-events:auto;cursor:none; }
+
+    /* ─── FOOTER ─────────────────────────────────────────────── */
+    footer {
+      padding: 44px 64px;
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      border-top:1px solid rgba(255,255,255,0.045);
+      pointer-events:auto;
+    }
+    .footer-left { display:flex;align-items:center;gap:40px; }
+    .footer-logo { font-family:'Syne',sans-serif;font-weight:800;font-size:1rem;letter-spacing:.08em;background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text; }
+    .footer-copy { font-size:0.72rem;color:rgba(255,255,255,0.18);letter-spacing:.07em; }
+    .footer-links { display:flex;gap:28px; }
+    .footer-links a { font-size:0.72rem;color:rgba(255,255,255,0.22);letter-spacing:.07em;text-transform:uppercase;transition:color .25s;cursor:none; }
+    .footer-links a:hover { color:rgba(255,255,255,0.55); }
+
+    /* ─── RESPONSIVE ─────────────────────────────────────────── */
+    @media(max-width:1000px){
+      :root{--section-gap:110px;}
+      nav{padding:18px 30px;}
+      .nav-links{display:none;}
+      .section-wrap{padding:0 30px;}
+      .feat-3-grid,.test-grid{grid-template-columns:1fr;max-width:460px;margin:0 auto;}
+      .df-grid{grid-template-columns:1fr;}
+      .hiw-grid{grid-template-columns:1fr;gap:50px;}
+      .hiw-grid::before{display:none;}
+      .hiw-step:not(:last-child){border-right:none;border-bottom:1px solid rgba(255,255,255,0.05);}
+      .stats-grid{grid-template-columns:repeat(2,1fr);}
+      .df-header{flex-direction:column;}
+      footer{flex-direction:column;gap:20px;text-align:center;padding:30px;}
+      .footer-left{flex-direction:column;gap:12px;}
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ── LOADER ── -->
+  <div id="loader">
+    <div class="loader-logo">NovaCore AI</div>
+    <div class="loader-ring"></div>
+    <div class="loader-bar-wrap"><div class="loader-bar" id="loader-bar"></div></div>
+    <div class="loader-pct" id="loader-pct">0%</div>
+  </div>
+
+  <!-- ── CURSOR ── -->
+  <div id="cur"></div>
+  <div id="cur-ring"></div>
+
+  <!-- ── GRAIN ── -->
+  <div id="grain"></div>
+
+  <!-- ── SPLINE BG ── -->
+  <div id="spline-bg">
+    <spline-viewer
+      id="spline-el"
+      url="https://prod.spline.design/5QBBcOY18syLXTS6/scene.splinecode">
+    </spline-viewer>
+  </div>
+
+  <!-- ═══════════════ PAGE UI ═══════════════ -->
+  <div id="page">
+
+    <!-- NAV -->
+    <nav id="main-nav">
+      <div class="nav-logo">NovaCore AI</div>
+      <ul class="nav-links">
+        <li><a href="#features">Platform</a></li>
+        <li><a href="#how-it-works">How It Works</a></li>
+        <li><a href="#testimonials">Customers</a></li>
+        <li><a href="#faq">FAQ</a></li>
+      </ul>
+      <a href="#cta" class="nav-cta">Get Access</a>
+    </nav>
+
+    <!-- ── HERO ── -->
+    <section id="hero">
+      <div class="hero-eyebrow">GPU Cloud Infrastructure</div>
+
+      <h1 class="hero-title">
+        Unleash<br/>
+        the <em>Power</em><br/>
+        of Next-Gen AI
+      </h1>
+
+      <p class="hero-sub">
+        Scalable GPU infrastructure for elite engineering teams. Build, train, and deploy at the speed of thought.
+      </p>
+
+      <div class="hero-actions">
+        <a href="#cta" class="btn-primary">Start Building <span class="arrow">→</span></a>
+        <a href="#how-it-works" class="btn-ghost">See How It Works</a>
+      </div>
+
+      <div class="hero-badges">
+        <span class="badge">H100 · A100 · L40S</span>
+        <span class="badge">99.99% Uptime SLA</span>
+        <span class="badge">SOC 2 Type II</span>
+      </div>
+
+      <div class="scroll-cue">
+        Scroll to explore
+        <div class="scroll-cue-line"></div>
+      </div>
+    </section>
+
+    <!-- Marquee -->
+    <div class="marquee-wrap">
+      <div class="marquee-track">
+        <div class="marquee-item">Distributed Training<span class="m-dot"></span></div>
+        <div class="marquee-item">Real-Time Inference<span class="m-dot"></span></div>
+        <div class="marquee-item">Auto-Scale Clusters<span class="m-dot"></span></div>
+        <div class="marquee-item">NVLink Fabric<span class="m-dot"></span></div>
+        <div class="marquee-item">InfiniBand 400G<span class="m-dot"></span></div>
+        <div class="marquee-item">Spot Instances<span class="m-dot"></span></div>
+        <div class="marquee-item">Multi-Region Failover<span class="m-dot"></span></div>
+        <div class="marquee-item">Zero-Trust Security<span class="m-dot"></span></div>
+        <div class="marquee-item">Distributed Training<span class="m-dot"></span></div>
+        <div class="marquee-item">Real-Time Inference<span class="m-dot"></span></div>
+        <div class="marquee-item">Auto-Scale Clusters<span class="m-dot"></span></div>
+        <div class="marquee-item">NVLink Fabric<span class="m-dot"></span></div>
+        <div class="marquee-item">InfiniBand 400G<span class="m-dot"></span></div>
+        <div class="marquee-item">Spot Instances<span class="m-dot"></span></div>
+        <div class="marquee-item">Multi-Region Failover<span class="m-dot"></span></div>
+        <div class="marquee-item">Zero-Trust Security<span class="m-dot"></span></div>
+      </div>
+    </div>
+
+    <!-- ── CORE FEATURES ── -->
+    <section id="features">
+      <div class="section-wrap">
+        <div class="feat-header">
+          <span class="section-tag reveal">Core Platform</span>
+          <h2 class="section-heading reveal">Infrastructure<br/>Built for Scale</h2>
+        </div>
+
+        <div class="feat-3-grid">
+          <!-- Card 1 -->
+          <div class="glass-card feat-card reveal" data-delay="0">
+            <span class="card-num">01</span>
+            <div class="feat-icon">⚡</div>
+            <h3 class="feat-title">Hyper-Scale Clusters</h3>
+            <p class="feat-body">Spin up clusters of 1 to 10,000+ H100 GPUs in minutes. Our NVLink mesh fabric delivers full bisectional bandwidth across every node — zero bottlenecks, infinite scale.</p>
+            <div class="feat-stat">
+              <span class="feat-stat-val">10K+</span>
+              <span class="feat-stat-lbl">GPUs on-demand</span>
+            </div>
+          </div>
+          <!-- Card 2 -->
+          <div class="glass-card feat-card reveal" data-delay="0.12">
+            <span class="card-num">02</span>
+            <div class="feat-icon">🔬</div>
+            <h3 class="feat-title">0.5ms Latency</h3>
+            <p class="feat-body">Colocated inference endpoints with InfiniBand 400G interconnects. Sub-millisecond P99 latency globally. Serve billions of tokens per second from edge to core.</p>
+            <div class="feat-stat">
+              <span class="feat-stat-val">0.5ms</span>
+              <span class="feat-stat-lbl">P99 latency</span>
+            </div>
+          </div>
+          <!-- Card 3 -->
+          <div class="glass-card feat-card reveal" data-delay="0.24">
+            <span class="card-num">03</span>
+            <div class="feat-icon">🛡</div>
+            <h3 class="feat-title">Enterprise Security</h3>
+            <p class="feat-body">Zero-trust architecture, end-to-end encryption, private VPC isolation, and SOC 2 Type II certification. Your models and data never leave your perimeter.</p>
+            <div class="feat-stat">
+              <span class="feat-stat-val">SOC 2</span>
+              <span class="feat-stat-lbl">Type II Certified</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <!-- ── HOW IT WORKS ── -->
+    <section id="how-it-works">
+      <div class="section-wrap">
+        <div class="hiw-header">
+          <span class="section-tag reveal">Process</span>
+          <h2 class="section-heading reveal">Up & Running in<br/><em style="font-style:normal;background:linear-gradient(90deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;">3 Simple Steps</em></h2>
+          <p class="section-sub reveal">From sign-up to your first GPU cluster in under two minutes. No DevOps expertise required.</p>
+        </div>
+
+        <div class="hiw-grid">
+          <div class="hiw-step reveal" data-delay="0">
+            <div class="hiw-num-wrap"><span class="hiw-num">01</span></div>
+            <div class="hiw-icon">🔑</div>
+            <h3 class="hiw-step-title">Create Your Workspace</h3>
+            <p class="hiw-step-body">Sign up, connect your team, and configure your VPC in minutes. SOC 2 compliance and SSO are enabled by default — no security setup needed.</p>
+          </div>
+          <div class="hiw-step reveal" data-delay="0.14">
+            <div class="hiw-num-wrap"><span class="hiw-num">02</span></div>
+            <div class="hiw-icon">⚙️</div>
+            <h3 class="hiw-step-title">Deploy Your Cluster</h3>
+            <p class="hiw-step-body">Select GPU type, scale, and region via our dashboard or Terraform provider. Clusters are provisioned and networked automatically in under 90 seconds.</p>
+          </div>
+          <div class="hiw-step reveal" data-delay="0.28">
+            <div class="hiw-num-wrap"><span class="hiw-num">03</span></div>
+            <div class="hiw-icon">🚀</div>
+            <h3 class="hiw-step-title">Ship at Scale</h3>
+            <p class="hiw-step-body">Connect via SSH, Kubernetes, or our native SDK. Monitor real-time utilization, set autoscale policies, and start training or serving — instantly.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <!-- ── STATS ── -->
+    <section id="stats">
+      <div class="section-wrap">
+        <div class="stats-grid">
+          <div class="stat-item reveal" data-delay="0">
+            <div class="stat-num">400+</div>
+            <div class="stat-label">Petaflops Available</div>
+          </div>
+          <div class="stat-item reveal" data-delay="0.1">
+            <div class="stat-num">12</div>
+            <div class="stat-label">Global Regions</div>
+          </div>
+          <div class="stat-item reveal" data-delay="0.2">
+            <div class="stat-num">99.99%</div>
+            <div class="stat-label">Uptime SLA</div>
+          </div>
+          <div class="stat-item reveal" data-delay="0.3">
+            <div class="stat-num">&lt;90s</div>
+            <div class="stat-label">Cluster Deploy Time</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <!-- ── DETAILED FEATURES ── -->
+    <section id="detailed-features">
+      <div class="section-wrap">
+        <div class="df-header">
+          <div class="df-header-text">
+            <span class="section-tag reveal">Deep Dive</span>
+            <h2 class="section-heading reveal">Every Layer,<br/>Engineered for AI</h2>
+          </div>
+          <p class="section-sub reveal" style="max-width:340px;text-align:right;">Purpose-built from silicon to software. Every component designed for maximum throughput and minimum friction.</p>
+        </div>
+
+        <div class="df-grid">
+          <!-- Card 1 -->
+          <div class="glass-card df-card reveal" data-delay="0">
+            <div class="df-card-top">
+              <div class="df-badge-icon cyan">🌐</div>
+              <div>
+                <div class="df-card-label">Network Layer</div>
+                <h3 class="df-card-title">Edge Computing</h3>
+              </div>
+            </div>
+            <p class="df-card-body">Deploy inference workloads at the edge, co-located with your users. Our 42-PoP global network routes requests to the nearest available GPU — delivering response times under 5ms for real-time AI applications.</p>
+            <div class="df-features-list">
+              <div class="df-feat-item">42 global Points of Presence</div>
+              <div class="df-feat-item">Anycast routing with GeoDNS</div>
+              <div class="df-feat-item">CDN-integrated model caching</div>
+              <div class="df-feat-item">WebSocket & gRPC streaming</div>
+            </div>
+          </div>
+          <!-- Card 2 -->
+          <div class="glass-card df-card reveal" data-delay="0.1">
+            <div class="df-card-top">
+              <div class="df-badge-icon purple">🔌</div>
+              <div>
+                <div class="df-card-label">Developer Layer</div>
+                <h3 class="df-card-title">Custom API Integration</h3>
+              </div>
+            </div>
+            <p class="df-card-body">A unified API surface compatible with OpenAI, HuggingFace, and NVIDIA Triton. Swap in NovaCore with zero code changes. Advanced routing, versioning, and canary deployments out of the box.</p>
+            <div class="df-features-list">
+              <div class="df-feat-item">OpenAI-compatible REST endpoints</div>
+              <div class="df-feat-item">Terraform & Pulumi providers</div>
+              <div class="df-feat-item">Webhooks & event streaming</div>
+              <div class="df-feat-item">Model versioning & rollback</div>
+            </div>
+          </div>
+          <!-- Card 3 -->
+          <div class="glass-card df-card reveal" data-delay="0.2">
+            <div class="df-card-top">
+              <div class="df-badge-icon cyan">📊</div>
+              <div>
+                <div class="df-card-label">Observability</div>
+                <h3 class="df-card-title">Real-Time Monitoring</h3>
+              </div>
+            </div>
+            <p class="df-card-body">Full-stack observability with sub-second metric resolution. Track GPU utilization, memory pressure, token throughput, and cost per inference. Native Grafana and DataDog integrations included.</p>
+            <div class="df-features-list">
+              <div class="df-feat-item">Prometheus + Grafana dashboards</div>
+              <div class="df-feat-item">Per-request cost attribution</div>
+              <div class="df-feat-item">Anomaly detection & alerting</div>
+              <div class="df-feat-item">Distributed trace sampling</div>
+            </div>
+          </div>
+          <!-- Card 4 -->
+          <div class="glass-card df-card reveal" data-delay="0.3">
+            <div class="df-card-top">
+              <div class="df-badge-icon white">🔒</div>
+              <div>
+                <div class="df-card-label">Compliance</div>
+                <h3 class="df-card-title">Zero-Trust Security</h3>
+              </div>
+            </div>
+            <p class="df-card-body">Every workload runs in a hardware-isolated enclave. FIPS 140-2 encryption in transit and at rest. RBAC with fine-grained resource policies, audit logging, and automated compliance reporting for HIPAA & GDPR.</p>
+            <div class="df-features-list">
+              <div class="df-feat-item">Hardware-level enclave isolation</div>
+              <div class="df-feat-item">HIPAA & GDPR automation</div>
+              <div class="df-feat-item">Immutable audit logs</div>
+              <div class="df-feat-item">mTLS between all services</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <!-- ── TESTIMONIALS ── -->
+    <section id="testimonials">
+      <div class="section-wrap">
+        <div class="test-header">
+          <span class="section-tag reveal">Social Proof</span>
+          <h2 class="section-heading reveal">Trusted by Teams<br/>Shipping at Frontier</h2>
+        </div>
+
+        <div class="test-grid">
+          <!-- T1 -->
+          <div class="glass-card test-card reveal" data-delay="0">
+            <div class="test-stars">
+              <svg class="star" viewBox="0 0 14 14" fill="#00e5ff"><path d="M7 0l1.6 4.9H14L9.7 7.9l1.6 4.9L7 10 2.7 12.8l1.6-4.9L0 4.9h5.4z"/></svg>
+              <svg class="star" viewBox="0 0 14 14" fill="#00e5ff"><path d="M7 0l1.6 4.9H14L9.7 7.9l1.6 4.9L7 10 2.7 12.8l1.6-4.9L0 4.9h5.4z"/></svg>
+              <svg class="star" viewBox="0 0 14 14" fill="#00e5ff"><path d="M7 0l1.6 4.9H14L9.7 7.9l1.6 4.9L7 10 2.7 12.8l1.6-4.9L0 4.9h5.4z"/></svg>
+              <svg class="star" viewBox="0 0 14 14" fill="#00e5ff"><path d="M7 0l1.6 4.9H14L9.7 7.9l1.6 4.9L7 10 2.7 12.8l1.6-4.9L0 4.9h5.4z"/></svg>
+              <svg class="star" viewBox="0 0 14 14" fill="#00e5ff"><path d="M7 0l1.6 4.9H14L9.7 7.9l1.6 4.9L7 10 2.7 12.8l1.6-4.9L0 4.9h5.4z"/></svg>
+            </div>
+            <p class="test-quote">We migrated 200 A100s worth of training jobs in a weekend. <strong>NovaCore's cluster provisioning is genuinely magical</strong> — what used to take our infra team days now happens before my coffee gets cold.</p>
+            <div class="test-author">
+              <div class="test-avatar">AS</div>
+              <div>
+                <div class="test-name">Amir Soleimani</div>
+                <div class="test-role">Head of ML Infrastructure · Synthetix Labs</div>
+              </div>
+            </div>
+          </div>
+          <!-- T2 -->
+          <div class="glass-card test-card reveal" data-delay="0.13">
+            <div class="test-stars">
+              <svg class="star" viewBox="0 0 14 14" fill="#7b5cff"><path d="M7 0l1.6 4.9H14L9.7 7.9l1.6 4.9L7 10 2.7 12.8l1.6-4.9L0 4.9h5.4z"/></svg>
+              <svg class="star" viewBox="0 0 14 14" fill="#7b5cff"><path d="M7 0l1.6 4.9H14L9.7 7.9l1.6 4.9L7 10 2.7 12.8l1.6-4.9L0 4.9h5.4z"/></svg>
+              <svg class="star" viewBox="0 0 14 14" fill="#7b5cff"><path d="M7 0l1.6 4.9H14L9.7 7.9l1.6 4.9L7 10 2.7 12.8l1.6-4.9L0 4.9h5.4z"/></svg>
+              <svg class="star" viewBox="0 0 14 14" fill="#7b5cff"><path d="M7 0l1.6 4.9H14L9.7 7.9l1.6 4.9L7 10 2.7 12.8l1.6-4.9L0 4.9h5.4z"/></svg>
+              <svg class="star" viewBox="0 0 14 14" fill="#7b5cff"><path d="M7 0l1.6 4.9H14L9.7 7.9l1.6 4.9L7 10 2.7 12.8l1.6-4.9L0 4.9h5.4z"/></svg>
+            </div>
+            <p class="test-quote">The 0.5ms latency claim is real. <strong>Our real-time voice AI product went from 220ms to under 30ms end-to-end</strong> after switching inference to NovaCore edge endpoints. Our users noticed immediately.</p>
+            <div class="test-author">
+              <div class="test-avatar" style="background:linear-gradient(135deg,#7b5cff,#00e5ff)">JK</div>
+              <div>
+                <div class="test-name">Jana Kowalski</div>
+                <div class="test-role">CTO · VoiceFlow AI</div>
+              </div>
+            </div>
+          </div>
+          <!-- T3 -->
+          <div class="glass-card test-card reveal" data-delay="0.26">
+            <div class="test-stars">
+              <svg class="star" viewBox="0 0 14 14" fill="#00e5ff"><path d="M7 0l1.6 4.9H14L9.7 7.9l1.6 4.9L7 10 2.7 12.8l1.6-4.9L0 4.9h5.4z"/></svg>
+              <svg class="star" viewBox="0 0 14 14" fill="#00e5ff"><path d="M7 0l1.6 4.9H14L9.7 7.9l1.6 4.9L7 10 2.7 12.8l1.6-4.9L0 4.9h5.4z"/></svg>
+              <svg class="star" viewBox="0 0 14 14" fill="#00e5ff"><path d="M7 0l1.6 4.9H14L9.7 7.9l1.6 4.9L7 10 2.7 12.8l1.6-4.9L0 4.9h5.4z"/></svg>
+              <svg class="star" viewBox="0 0 14 14" fill="#00e5ff"><path d="M7 0l1.6 4.9H14L9.7 7.9l1.6 4.9L7 10 2.7 12.8l1.6-4.9L0 4.9h5.4z"/></svg>
+              <svg class="star" viewBox="0 0 14 14" fill="#00e5ff"><path d="M7 0l1.6 4.9H14L9.7 7.9l1.6 4.9L7 10 2.7 12.8l1.6-4.9L0 4.9h5.4z"/></svg>
+            </div>
+            <p class="test-quote">Security was our biggest blocker for cloud GPUs — until NovaCore. <strong>SOC 2 Type II, HIPAA-ready, hardware enclaves, and our legal team approved in 2 weeks.</strong> No other provider came close.</p>
+            <div class="test-author">
+              <div class="test-avatar" style="background:linear-gradient(135deg,#00e5ff,#7b5cff)">MC</div>
+              <div>
+                <div class="test-name">Marcus Chen</div>
+                <div class="test-role">VP Engineering · MedCore AI</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <!-- ── FAQ ── -->
+    <section id="faq">
+      <div class="section-wrap">
+        <div class="faq-header">
+          <span class="section-tag reveal">FAQ</span>
+          <h2 class="section-heading reveal">Common Questions</h2>
+          <p class="section-sub reveal" style="text-align:center;max-width:440px;">Everything you need to know before you start building.</p>
+        </div>
+
+        <div class="faq-list">
+          <div class="faq-item reveal" data-delay="0">
+            <div class="faq-q">
+              <span class="faq-q-text">How quickly can I spin up a GPU cluster?</span>
+              <div class="faq-icon">+</div>
+            </div>
+            <div class="faq-body">
+              <p class="faq-body-inner">Most clusters — from a single H100 to 512-GPU configurations — provision in under 90 seconds. Larger clusters (1,000+ GPUs) may take 3–5 minutes depending on region availability. Our dashboard shows real-time provisioning status with estimated completion times.</p>
+            </div>
+          </div>
+
+          <div class="faq-item reveal" data-delay="0.05">
+            <div class="faq-q">
+              <span class="faq-q-text">What GPU types are available?</span>
+              <div class="faq-icon">+</div>
+            </div>
+            <div class="faq-body">
+              <p class="faq-body-inner">We currently offer NVIDIA H100 SXM5 (80GB), A100 SXM4 (80GB & 40GB), L40S (48GB), and A10G (24GB) GPUs. AMD MI300X is available in select regions in beta. We update our hardware lineup as new silicon becomes available.</p>
+            </div>
+          </div>
+
+          <div class="faq-item reveal" data-delay="0.1">
+            <div class="faq-q">
+              <span class="faq-q-text">Is there a minimum spend or contract?</span>
+              <div class="faq-icon">+</div>
+            </div>
+            <div class="faq-body">
+              <p class="faq-body-inner">No minimums and no upfront contracts for on-demand clusters. Pay only for what you use, billed per second. Enterprise agreements with committed use discounts (up to 60% savings) are available for teams with predictable workloads — contact us to learn more.</p>
+            </div>
+          </div>
+
+          <div class="faq-item reveal" data-delay="0.15">
+            <div class="faq-q">
+              <span class="faq-q-text">How does networking between GPUs work?</span>
+              <div class="faq-icon">+</div>
+            </div>
+            <div class="faq-body">
+              <p class="faq-body-inner">Within a node, GPUs are connected via NVLink 4.0 (up to 900 GB/s). Across nodes, we use InfiniBand NDR 400G with a non-blocking fat-tree topology ensuring full bisectional bandwidth at any scale. This means your distributed training jobs see near-linear scaling — no bandwidth cliffs as you add nodes.</p>
+            </div>
+          </div>
+
+          <div class="faq-item reveal" data-delay="0.2">
+            <div class="faq-q">
+              <span class="faq-q-text">How does NovaCore handle compliance for regulated industries?</span>
+              <div class="faq-icon">+</div>
+            </div>
+            <div class="faq-body">
+              <p class="faq-body-inner">NovaCore is SOC 2 Type II certified and HIPAA-eligible. We provide Business Associate Agreements (BAA), data processing agreements (DPA) for GDPR compliance, and FedRAMP-equivalent controls for government workloads. All data is encrypted at rest (AES-256) and in transit (TLS 1.3). Audit logs are immutable and exportable.</p>
+            </div>
+          </div>
+
+          <div class="faq-item reveal" data-delay="0.25">
+            <div class="faq-q">
+              <span class="faq-q-text">Can I bring my own Docker images and models?</span>
+              <div class="faq-icon">+</div>
+            </div>
+            <div class="faq-body">
+              <p class="faq-body-inner">Absolutely. You can bring any container image via our private registry or pull from Docker Hub, GitHub Container Registry, or NGC. We support all major ML frameworks out of the box — PyTorch, JAX, TensorFlow, vLLM, and Triton. Custom CUDA environments are fully supported.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <!-- ── CTA ── -->
+    <section id="cta">
+      <div class="section-wrap">
+        <span class="section-tag reveal">Ready to Ship?</span>
+        <h2 class="cta-title reveal">Start Building<br/><em style="font-style:normal;background:linear-gradient(90deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;">Today</em></h2>
+        <p class="cta-sub reveal">Join hundreds of AI teams shipping faster with NovaCore's GPU cloud. No lock-in. No minimums. Pure compute.</p>
+        <div class="cta-actions reveal">
+          <a href="#" class="btn-primary">Start Building <span class="arrow">→</span></a>
+          <a href="#" class="btn-ghost">Schedule a Demo</a>
+        </div>
+        <p class="cta-note reveal">No credit card required &nbsp;·&nbsp; Free $200 compute credit &nbsp;·&nbsp; <a href="#">Talk to sales</a></p>
+      </div>
+    </section>
+
+    <!-- ── FOOTER ── -->
+    <footer>
+      <div class="footer-left">
+        <div class="footer-logo">NovaCore AI</div>
+        <div class="footer-copy">© 2025 NovaCore AI, Inc.</div>
+      </div>
+      <div class="footer-links">
+        <a href="#">Privacy</a>
+        <a href="#">Terms</a>
+        <a href="#">Status</a>
+        <a href="#">Docs</a>
+        <a href="#">Blog</a>
+      </div>
+    </footer>
+
+  </div><!-- /#page -->
+
+  <script>
+  /* ═══════════════════════════════════════════════
+     LOADER — fake progress + wait for Spline load
+  ═══════════════════════════════════════════════ */
+  const loaderEl  = document.getElementById('loader');
+  const barEl     = document.getElementById('loader-bar');
+  const pctEl     = document.getElementById('loader-pct');
+  let progress    = 0;
+  let splineReady = false;
+  let fakeEnded   = false;
+
+  // Fake progress to 92%
+  const fakeInterval = setInterval(() => {
+    progress = Math.min(progress + Math.random() * 4.5, 92);
+    barEl.style.width = progress + '%';
+    pctEl.textContent = Math.floor(progress) + '%';
+    if (progress >= 92) { clearInterval(fakeInterval); fakeEnded = true; tryFinish(); }
+  }, 80);
+
+  function finishLoader() {
+    progress = 100;
+    barEl.style.width = '100%';
+    pctEl.textContent = '100%';
+    setTimeout(() => { loaderEl.classList.add('hidden'); }, 500);
+  }
+  function tryFinish() { if (fakeEnded && splineReady) finishLoader(); }
+
+  // Detect Spline loaded
+  const splineEl = document.getElementById('spline-el');
+  splineEl.addEventListener('load', () => { splineReady = true; tryFinish(); });
+  // Fallback: always dismiss after 6s
+  setTimeout(() => { splineReady = true; tryFinish(); }, 6000);
+
+  /* ═══════════════════════════════════════════════
+     CURSOR
+  ═══════════════════════════════════════════════ */
+  const cur     = document.getElementById('cur');
+  const curRing = document.getElementById('cur-ring');
+  let cx = 0, cy = 0, rx = 0, ry = 0;
+
+  document.addEventListener('mousemove', e => { cx = e.clientX; cy = e.clientY; });
+
+  (function animCursor() {
+    rx += (cx - rx) * 0.15;
+    ry += (cy - ry) * 0.15;
+    cur.style.left     = cx + 'px';
+    cur.style.top      = cy + 'px';
+    curRing.style.left = rx + 'px';
+    curRing.style.top  = ry + 'px';
+    requestAnimationFrame(animCursor);
+  })();
+
+  /* ═══════════════════════════════════════════════
+     NAV SCROLL STATE
+  ═══════════════════════════════════════════════ */
+  const nav = document.getElementById('main-nav');
+  window.addEventListener('scroll', () => {
+    nav.style.background = window.scrollY > 60
+      ? 'rgba(5,5,5,0.82)'
+      : 'rgba(5,5,5,0.55)';
+  }, { passive: true });
+
+  /* Nav anchor clicks — GSAP smooth scroll */
+  document.querySelectorAll('a[href^="#"]').forEach(a => {
+    a.addEventListener('click', e => {
+      const href = a.getAttribute('href');
+      if (href === '#') return;
+      e.preventDefault();
+      const target = document.querySelector(href);
+      if (!target) return;
+      gsap.to(window, {
+        scrollTo: { y: target, offsetY: 80 },
+        duration: 1.1,
+        ease: 'power3.inOut'
+      });
+    });
+  });
+
+  /* ═══════════════════════════════════════════════
+     CARD MOUSE-GLOW
+  ═══════════════════════════════════════════════ */
+  document.querySelectorAll('.glass-card').forEach(card => {
+    card.addEventListener('mousemove', e => {
+      const r = card.getBoundingClientRect();
+      card.style.setProperty('--mx', ((e.clientX - r.left) / r.width * 100).toFixed(1) + '%');
+      card.style.setProperty('--my', ((e.clientY - r.top)  / r.height * 100).toFixed(1) + '%');
+    });
+  });
+
+  /* ═══════════════════════════════════════════════
+     FAQ ACCORDION
+  ═══════════════════════════════════════════════ */
+  document.querySelectorAll('.faq-item').forEach(item => {
+    const q    = item.querySelector('.faq-q');
+    const body = item.querySelector('.faq-body');
+    const inner = item.querySelector('.faq-body-inner');
+
+    q.addEventListener('click', () => {
+      const isOpen = item.classList.contains('open');
+      // Close all
+      document.querySelectorAll('.faq-item.open').forEach(o => {
+        o.classList.remove('open');
+        o.querySelector('.faq-body').style.maxHeight = '0';
+      });
+      // Toggle clicked
+      if (!isOpen) {
+        item.classList.add('open');
+        body.style.maxHeight = inner.scrollHeight + 32 + 'px';
+      }
+    });
+  });
+
+  /* ═══════════════════════════════════════════════
+     GSAP SCROLL ANIMATIONS
+  ═══════════════════════════════════════════════ */
+  gsap.registerPlugin(ScrollTrigger);
+
+  // Try to register ScrollTo plugin (might not be loaded; fallback handled above)
+  try { gsap.registerPlugin(window.ScrollToPlugin); } catch(e) {}
+
+  /* Hero entrance */
+  window.addEventListener('load', () => {
+    const tl = gsap.timeline({ defaults: { ease: 'power3.out' } });
+    tl.to('.hero-eyebrow', { opacity:1, filter:'blur(0px)', duration:1,    delay:.2 })
+      .to('.hero-title',   { opacity:1, filter:'blur(0px)', duration:1.35,         }, '-=0.7')
+      .to('.hero-sub',     { opacity:1, filter:'blur(0px)', duration:1.1,          }, '-=0.8')
+      .to('.hero-actions', { opacity:1, filter:'blur(0px)', duration:1,            }, '-=0.75')
+      .to('.hero-badges',  { opacity:1, filter:'blur(0px)', duration:1,            }, '-=0.7')
+      .to('.scroll-cue',   { opacity:1, duration:.8,                               }, '-=0.4');
+  });
+
+  /* Hero parallax */
+  gsap.to('.hero-title', { yPercent:-10, ease:'none', scrollTrigger:{ trigger:'#hero', start:'top top', end:'bottom top', scrub:true } });
+  gsap.to('.hero-sub',   { yPercent:-5,  ease:'none', scrollTrigger:{ trigger:'#hero', start:'top top', end:'bottom top', scrub:true } });
+
+  /* Reveal all .reveal elements on scroll */
+  document.querySelectorAll('.reveal').forEach(el => {
+    const delay = parseFloat(el.dataset.delay || 0);
+    ScrollTrigger.create({
+      trigger: el,
+      start: 'top 88%',
+      onEnter: () => {
+        gsap.to(el, {
+          opacity:1, filter:'blur(0px)', y:0,
+          duration: 1.15, delay,
+          ease: 'power3.out'
+        });
+      },
+      once: true
+    });
+  });
+
+  /* Nav hide/show on aggressive scroll */
+  let lastY = 0;
+  ScrollTrigger.create({
+    start: 'top -80',
+    onUpdate: self => {
+      const dir = self.direction;
+      if (dir === 1 && window.scrollY > 400) {
+        gsap.to(nav, { yPercent:-100, duration:.35, ease:'power2.in' });
+      } else {
+        gsap.to(nav, { yPercent:0, duration:.45, ease:'power2.out' });
+      }
+    }
+  });
+  </script>
+
+  <!-- ScrollTo plugin for GSAP anchor smooth scroll -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollToPlugin.min.js"></script>
+  <script>
+    // Re-register after the plugin script loads
+    gsap.registerPlugin(ScrollToPlugin);
+  </script>
+
+</body>
+</html>
